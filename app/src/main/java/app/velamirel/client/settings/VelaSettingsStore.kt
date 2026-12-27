@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class VelaTuningSettings(
-    val surfaceTheme: SurfaceTheme = SurfaceTheme.OCEAN,
-    val accentPreset: VelaAccentPreset = VelaAccentPreset.CYAN_PRISM,
+    val surfaceTheme: SurfaceTheme = SurfaceTheme.BERDNIK,
+    val accentPreset: VelaAccentPreset = VelaAccentPreset.BERDNIK_MONO,
     val animationsEnabled: Boolean = true,
     val engineOperatingMode: String = VelaSettingsStore.DEFAULT_OPERATING_MODE,
     val expertMode: Boolean = false,
@@ -72,9 +72,9 @@ data class VelaTuningSettings(
     val customAwgConfigEnabled: Boolean = false,
     val customAwgFallbackCfEndpoints: Boolean = true,
     val telegramSmartRouting: Boolean = true,
-    val tgSyncWithVpn: Boolean = false,
+    val tgSyncWithVpn: Boolean = true,
     val tgCfEnabled: Boolean = true,
-    val tgAutostart: Boolean = false,
+    val tgAutostart: Boolean = true,
     val tgAutostop: Boolean = false,
     val tgPoolSize: Int = 4,
     val tgBufferKb: Int = 256,
@@ -413,7 +413,7 @@ object VelaSettingsStore {
         }
         val loaded = VelaTuningSettings(
             surfaceTheme = migratedTheme,
-            accentPreset = VelaAccentPreset.fromKey(prefs.getString(KEY_ACCENT_PRESET, null)),
+            accentPreset = VelaAccentPreset.fromKey(prefs.getString(KEY_ACCENT_PRESET, VelaAccentPreset.BERDNIK_MONO.key)),
             animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS_ENABLED, true),
             engineOperatingMode = sanitizeEnumKey(prefs.getString(KEY_OPERATING_MODE, null), OPERATING_MODE_KEYS, DEFAULT_OPERATING_MODE),
             expertMode = prefs.getBoolean(KEY_EXPERT_MODE, false),
@@ -469,9 +469,9 @@ object VelaSettingsStore {
             customAwgConfigEnabled = prefs.getBoolean(KEY_CUSTOM_AWG_CONFIG_ENABLED, false),
             customAwgFallbackCfEndpoints = prefs.getBoolean(KEY_CUSTOM_AWG_FALLBACK_CF, true),
             telegramSmartRouting = prefs.getBoolean(KEY_TG_SMART_ROUTING, true),
-            tgSyncWithVpn = prefs.getBoolean(KEY_TG_SYNC_WITH_VPN, false),
+            tgSyncWithVpn = prefs.getBoolean(KEY_TG_SYNC_WITH_VPN, true),
             tgCfEnabled = prefs.getBoolean(KEY_TG_CF_ENABLED, true),
-            tgAutostart = prefs.getBoolean(KEY_TG_AUTOSTART, false),
+            tgAutostart = prefs.getBoolean(KEY_TG_AUTOSTART, true),
             tgAutostop = prefs.getBoolean(KEY_TG_AUTOSTOP, false),
             tgPoolSize = prefs.getInt(KEY_TG_POOL_SIZE, 4).coerceIn(1, 16),
             tgBufferKb = prefs.getInt(KEY_TG_BUFFER_KB, 256).coerceIn(32, 2048),
@@ -801,7 +801,7 @@ object VelaSettingsStore {
         !alreadyMigrated &&
         (rawThemeKey.isNullOrBlank() || rawThemeKey.equals(SurfaceTheme.AMOLED.key, ignoreCase = true))
     ) {
-        SurfaceTheme.OCEAN
+        SurfaceTheme.BERDNIK
     } else {
         SurfaceTheme.fromKey(rawThemeKey)
     }

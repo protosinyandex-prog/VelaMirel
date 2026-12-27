@@ -53,6 +53,7 @@ class ProxySettingsActivity : Activity() {
         })
 
         val enabledSwitch = Switch(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
             text = "Направлять выбранные приложения через прокси"
             isChecked = current.enabled
             setTextColor(Color.BLACK)
@@ -63,12 +64,14 @@ class ProxySettingsActivity : Activity() {
         root.addView(label("Режим прокси"))
         val modeGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         val rbHttp = RadioButton(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
             id = 1
             text = "HTTP CONNECT"
             setTextColor(Color.BLACK)
             isChecked = current.modeHttp
         }
         val rbSocks = RadioButton(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
             id = 2
             text = "SOCKS5"
             setTextColor(Color.BLACK)
