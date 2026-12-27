@@ -226,6 +226,10 @@ fun VelaPrismOrbButton(
                     onClick()
                 },
         ) {
+            val logoScale by animateFloatAsState(if(orbState==OrbVisualState.CONNECTED) 1.0f else if(orbState==OrbVisualState.PROBING) 0.96f else 0.90f, tween(380, easing=FastOutSlowInEasing), label="ls")
+            val logoAlpha by animateFloatAsState(if(orbState==OrbVisualState.CONNECTED) 1.0f else if(orbState==OrbVisualState.PROBING) 0.85f else 0.55f, tween(380, easing=FastOutSlowInEasing), label="la")
+            val pulse = if(!animationsEnabled) 1f else when(orbState){OrbVisualState.PROBING->1f+0.04f*sin(elapsedSec*5.0).toFloat(); OrbVisualState.CONNECTED->1f+0.035f*sin(elapsedSec*2.2).toFloat(); else->1f}
+            androidx.compose.foundation.Image(painter=androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher_foreground), contentDescription="BERA", modifier=Modifier.size((156f*logoScale*pulse).dp).clip(CircleShape), alpha=logoAlpha, contentScale=androidx.compose.ui.layout.ContentScale.Crop)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -462,23 +466,7 @@ fun VelaPrismOrbButton(
                             hullLinePath.moveTo(-0.56f * s, 0.56f * s)
                             hullLinePath.quadraticTo(0.08f * s, 0.58f * s, 0.66f * s, 0.46f * s)
 
-                            val sailFill = animSailFillAlpha.coerceAtLeast(0.14f)
-                            drawPath(path = mainSailPath, color = animSailTint.copy(alpha = sailFill * 1.15f))
-                            drawPath(path = jibSailPath, color = animSecondaryTint.copy(alpha = sailFill * 0.92f))
-                            drawPath(path = cabinPath, color = animSecondaryTint.copy(alpha = sailFill * 0.85f))
-                            drawPath(path = hullPath, color = animSailTint.copy(alpha = sailFill * 0.95f))
-
-                            drawPath(path = beaconPath, color = animSailTint.copy(alpha = beaconAlpha))
-                            drawPath(path = mainSailPath, color = animSailTint, style = strokeMain)
-                            drawPath(path = jibSailPath, color = animSecondaryTint, style = strokeFine)
-                            drawPath(path = cabinPath, color = animSecondaryTint.copy(alpha = 0.72f), style = strokeFine)
-                            drawPath(path = hullPath, color = animSailTint.copy(alpha = 0.96f), style = strokeMain)
-                            drawPath(
-                                path = hullLinePath,
-                                color = animSecondaryTint.copy(alpha = 0.48f),
-                                style = Stroke(width = 0.95.dp.toPx(), cap = StrokeCap.Round),
-                            )
-                        }
+                                                    }
                     }
                 }
 
