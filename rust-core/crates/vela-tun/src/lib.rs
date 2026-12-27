@@ -9,8 +9,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 pub use l3_udp::{ParsedL3Udp, ParsedTcpSyn, build_l3_udp_packet, parse_l3_tcp_initial_syn, parse_l3_udp};
 pub use tcp_stack::{
-    TunEngineController, TunRouterConfig, TunSharedContext, TunTelemetry, TunWarpMode,
-    run_tun_packet_router,
+    CustomUpstreamProxy, TunEngineController, TunRouterConfig, TunSharedContext, TunTelemetry,
+    TunWarpMode, run_tun_packet_router, set_app_route_resolver, set_custom_upstream_proxy,
 };
 
 /// Maximum TCP MSS permitted over Cloudflare MASQUE / WireGuard (`1280` tunnel MTU headroom).

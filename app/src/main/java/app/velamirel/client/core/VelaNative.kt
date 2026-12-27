@@ -229,6 +229,10 @@ fun interface VelaSocketProtector {
     fun protectAndBind(fd: Int): Boolean
 }
 
+fun interface VelaAppRouteResolver {
+    fun resolveRoute(srcIp: Int, srcPort: Int, dstIp: Int, dstPort: Int): Int
+}
+
 /**
  * Panic-safe Kotlin JNI bridge to `libvelacore.so` (`velacore-ffi`), including RAII C-ABI
  * orchestration of `libmirrlyengine.so` without JNA (`libjnidispatch.so`).
@@ -277,6 +281,8 @@ object VelaNative {
 
     @Volatile
     var socketProtector: VelaSocketProtector? = null
+    @Volatile
+    var appRouteResolver: VelaAppRouteResolver? = null
 
     fun initLogFile(context: Context) {
         if (logFileInitialized) return
@@ -331,6 +337,30 @@ object VelaNative {
     }
 
     /** Reverse-JNI entrypoint called by `libvelacore.so` & `libmirrlyengine.so` before `connect()`. */
+    @JvmStatic
+    fun onNativeResolveAppRoute(srcIp: Int, srcPort: Int, dstIp: Int, dstPort: Int): Int =
+        runCatching { appRouteResolver?.resolveRoute(srcIp, srcPort, dstIp, dstPort) ?: 0 }
+            .getOrDefault(0)
+
+    fun setCustomUpstreamProxy(
+        enabled: Boolean,
+        modeHttp: Boolean,
+        host: String,
+        port: Int,
+        username: String,
+        password: String,
+    ) {
+        if (!isLoaded) return
+        nativeSetCustomUpstreamProxy(
+            enabled = if (enabled) 1 else 0,
+            mode = if (modeHttp) 0 else 1,
+            hostUtf8 = host.trim().toByteArray(Charsets.UTF_8),
+            port = port,
+            userUtf8 = username.toByteArray(Charsets.UTF_8),
+            passUtf8 = password.toByteArray(Charsets.UTF_8),
+        )
+    }
+
     @JvmStatic
     fun onNativeProtectSocket(fd: Int): Int {
         if (fd < 0) return 0
@@ -1020,6 +1050,15 @@ object VelaNative {
 
     @JvmStatic
     private external fun nativeStopMirrlySocks5(): Int
+
+    private external fun nativeSetCustomUpstreamProxy(
+        enabled: Int,
+        mode: Int,
+        hostUtf8: ByteArray,
+        port: Int,
+        userUtf8: ByteArray,
+        passUtf8: ByteArray,
+    )
 
     @JvmStatic
     private external fun nativeGetMirrlyListenPorts(): Long

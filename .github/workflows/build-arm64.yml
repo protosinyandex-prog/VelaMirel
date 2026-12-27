@@ -1,0 +1,73 @@
+name: Build Vela Mirel arm64
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Rust stable (arm64-v8a)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-core/target-android
+          key: cargo-arm64-${{ hashFiles('rust-core/Cargo.lock') }}
+
+      - name: Install Android SDK 36 & NDK 27.2
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+
+      - name: Build only arm64-v8a for speed
+        run: |
+          python3 - << 'PY'
+          p = "app/build.gradle.kts"
+          s = open(p).read()
+          start = s.index("val shippingAbis = listOf(")
+          end = s.index("val minAndroidApi", start)
+          block = '''val shippingAbis = listOf(
+              RustAbiTarget(
+                  abi = "arm64-v8a",
+                  rustTriple = "aarch64-linux-android",
+                  linkerEnvVar = "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
+                  clangPrefix = "aarch64-linux-android",
+              ),
+          )
+
+          '''
+          open(p, "w").write(s[:start] + block + s[end:])
+          PY
+
+      - name: Build Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vela-mirel-arm64-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14

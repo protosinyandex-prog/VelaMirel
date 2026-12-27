@@ -24,6 +24,7 @@ struct HostCallbacks {
     vela_native_class: jclass,
     on_protect_socket: jmethodID,
     on_native_log: jmethodID,
+    on_resolve_app_route: Option<jmethodID>,
 }
 
 unsafe impl Send for HostCallbacks {}
@@ -99,6 +100,63 @@ fn protect_dpi_socket_fd(fd: i32) -> bool {
     unsafe { protect_socket_trampoline(fd) != 0 }
 }
 
+fn resolve_app_route_trampoline(src_ip: u32, src_port: u16, dst_ip: u32, dst_port: u16) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(cbs) = HOST_CBS.get() else {
+            return 0;
+        };
+        let Some(mid) = cbs.on_resolve_app_route else {
+            return 0;
+        };
+        unsafe {
+            let Some(env) = get_or_attach_daemon_env(cbs.vm) else {
+                return 0;
+            };
+            let args = [
+                jvalue { i: src_ip as jint },
+                jvalue { i: src_port as jint },
+                jvalue { i: dst_ip as jint },
+                jvalue { i: dst_port as jint },
+            ];
+            call_static_int_method(env, cbs.vela_native_class, mid, &args).unwrap_or(0)
+        }
+    }))
+    .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_app_velamirel_client_core_VelaNative_nativeSetCustomUpstreamProxy(
+    env: *mut JNIEnv,
+    _clazz: jclass,
+    enabled: jint,
+    mode: jint,
+    host_utf8: jbyteArray,
+    port: jint,
+    user_utf8: jbyteArray,
+    pass_utf8: jbyteArray,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        if enabled == 0 || port <= 0 || port > 65535 {
+            vela_tun::set_custom_upstream_proxy(None);
+            return;
+        }
+        let host = read_utf8_string(env, host_utf8).trim().to_owned();
+        if host.is_empty() {
+            vela_tun::set_custom_upstream_proxy(None);
+            return;
+        }
+        let username = read_utf8_string(env, user_utf8);
+        let password = read_utf8_string(env, pass_utf8);
+        vela_tun::set_custom_upstream_proxy(Some(vela_tun::CustomUpstreamProxy {
+            host,
+            port: port as u16,
+            username,
+            password,
+            mode: if mode == 1 { 1 } else { 0 },
+        }));
+    }));
+}
+
 /// Invoked by `libmirrlyengine.so` (and `vela-dpi`/`vela-dns`/`vela-awg` sockets) BEFORE `connect()`/`sendto()`.
 pub unsafe extern "C" fn protect_socket_trampoline(fd: c_int) -> c_int {
     if fd < 0 {
@@ -156,14 +214,22 @@ pub unsafe extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void
             && let Some(on_log) =
                 get_static_method_id(env, clazz, c"onNativeLog".as_ptr(), c"(I[B)V".as_ptr())
         {
+            let on_route = get_static_method_id(
+                env,
+                clazz,
+                c"onNativeResolveAppRoute".as_ptr(),
+                c"(IIII)I".as_ptr(),
+            );
             let _ = HOST_CBS.set(HostCallbacks {
                 vm,
                 vela_native_class: clazz,
                 on_protect_socket: on_protect,
                 on_native_log: on_log,
+                on_resolve_app_route: on_route,
             });
             vela_dpi::set_socket_protector(Some(protect_dpi_socket_fd));
             vela_awg::set_socket_protector(Some(protect_dpi_socket_fd));
+            vela_tun::set_app_route_resolver(Some(resolve_app_route_trampoline));
             vela_dpi::sys::set_log_sink(Some(emit_host_log));
             vela_awg::set_log_sink(Some(emit_host_log));
         }

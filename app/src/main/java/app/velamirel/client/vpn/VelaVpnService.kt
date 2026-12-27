@@ -149,6 +149,8 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
         VelaNative.initLogFile(this)
         VelaNative.ensureLoaded()
         VelaNative.socketProtector = myProtector
+        VelaNative.appRouteResolver = CustomProxyConfig.buildRouteResolver(applicationContext)
+        CustomProxyConfig.applyToNative(applicationContext)
         refreshStrictPrivateDns(this)
         networkTracker = PhysicalNetworkTracker(
             context = this,
@@ -447,7 +449,9 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
         } else {
             runCatching { builder.addDisallowedApplication(packageName) }
             // Exclude Google Play Store & captive portal probes so Play Store/captive login never stall (`mirrly-warp` §7.2)
-            runCatching { builder.addDisallowedApplication("com.android.vending") }
+            if (!CustomProxyConfig.isEnabled(applicationContext)) {
+                runCatching { builder.addDisallowedApplication("com.android.vending") }
+            }
             runCatching { builder.addDisallowedApplication("com.android.captiveportallogin") }
             runCatching { builder.addDisallowedApplication("com.google.android.captiveportallogin") }
             if (bypassRuApps) {

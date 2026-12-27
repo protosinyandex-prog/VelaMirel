@@ -262,7 +262,232 @@ impl Device for QueuePhyDevice {
 
 // --- Per-Flow Bridge State ---
 
+#[derive(Debug, Clone)]
+pub struct CustomUpstreamProxy {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    /// 0 = HTTP CONNECT, 1 = SOCKS5
+    pub mode: u8,
+}
+
+static CUSTOM_UPSTREAM_PROXY: OnceLock<RwLock<Option<CustomUpstreamProxy>>> = OnceLock::new();
+static APP_ROUTE_RESOLVER: OnceLock<RwLock<Option<fn(u32, u16, u32, u16) -> i32>>> = OnceLock::new();
+
+pub fn set_custom_upstream_proxy(cfg: Option<CustomUpstreamProxy>) {
+    let lock = CUSTOM_UPSTREAM_PROXY.get_or_init(|| RwLock::new(None));
+    *lock.write() = cfg;
+}
+
+pub fn set_app_route_resolver(cb: Option<fn(u32, u16, u32, u16) -> i32>) {
+    let lock = APP_ROUTE_RESOLVER.get_or_init(|| RwLock::new(None));
+    *lock.write() = cb;
+}
+
+fn current_custom_upstream_proxy() -> Option<CustomUpstreamProxy> {
+    CUSTOM_UPSTREAM_PROXY.get()?.read().clone()
+}
+
+fn resolve_app_route(src: SocketAddr, dst: SocketAddr) -> i32 {
+    let (IpAddr::V4(sv4), IpAddr::V4(dv4)) = (src.ip(), dst.ip()) else {
+        return 0;
+    };
+    let Some(lock) = APP_ROUTE_RESOLVER.get() else {
+        return 0;
+    };
+    let Some(cb) = *lock.read() else {
+        return 0;
+    };
+    cb(
+        u32::from_be_bytes(sv4.octets()),
+        src.port(),
+        u32::from_be_bytes(dv4.octets()),
+        dst.port(),
+    )
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((triple >> 6) & 0x3F) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(triple & 0x3F) as usize] as char } else { '=' });
+    }
+    out
+}
+
+async fn connect_upstream_http_connect(
+    proxy: &CustomUpstreamProxy,
+    dst: SocketAddr,
+    is_mobile: bool,
+) -> io::Result<TcpStream> {
+    let proxy_ip: IpAddr = proxy
+        .host
+        .trim()
+        .parse()
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid proxy host IP"))?;
+    let proxy_addr = SocketAddr::new(proxy_ip, proxy.port);
+    let mut stream = connect_protected_tcp(
+        proxy_addr,
+        Duration::from_secs(6),
+        ConnectedSocketOptions {
+            is_mobile,
+            apply_window_clamp_443: false,
+            apply_drop_sack_cbpf: false,
+            tiny_mss_443: false,
+            ..ConnectedSocketOptions::default()
+        },
+    )
+    .await?;
+
+    let target = match dst.ip() {
+        IpAddr::V4(v4) => format!("{v4}:{}", dst.port()),
+        IpAddr::V6(v6) => format!("[{v6}]:{}", dst.port()),
+    };
+    let mut req = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
+    if !proxy.username.is_empty() || !proxy.password.is_empty() {
+        let creds = format!("{}:{}", proxy.username, proxy.password);
+        req.push_str(&format!(
+            "Proxy-Authorization: Basic {}\r\n",
+            encode_base64(creds.as_bytes())
+        ));
+    }
+    req.push_str("Connection: keep-alive\r\n\r\n");
+    stream.write_all(req.as_bytes()).await?;
+
+    let mut resp = Vec::with_capacity(512);
+    let mut byte = [0u8; 1];
+    tokio::time::timeout(Duration::from_secs(6), async {
+        while resp.len() < 4096 {
+            let n = stream.read(&mut byte).await?;
+            if n == 0 {
+                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "HTTP CONNECT EOF"));
+            }
+            resp.push(byte[0]);
+            if resp.ends_with(b"\r\n\r\n") {
+                break;
+            }
+        }
+        Ok::<(), io::Error>(())
+    })
+    .await
+    .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "HTTP CONNECT timeout"))??;
+
+    let head = String::from_utf8_lossy(&resp);
+    let first_line = head.lines().next().unwrap_or("");
+    if !first_line.contains(" 200") {
+        return Err(io::Error::new(
+            io::ErrorKind::ConnectionRefused,
+            format!("HTTP CONNECT rejected: {first_line}"),
+        ));
+    }
+    Ok(stream)
+}
+
+async fn connect_upstream_socks5_auth(
+    proxy: &CustomUpstreamProxy,
+    dst: SocketAddr,
+    is_mobile: bool,
+) -> io::Result<TcpStream> {
+    let proxy_ip: IpAddr = proxy
+        .host
+        .trim()
+        .parse()
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid proxy host IP"))?;
+    let proxy_addr = SocketAddr::new(proxy_ip, proxy.port);
+    let mut stream = connect_protected_tcp(
+        proxy_addr,
+        Duration::from_secs(6),
+        ConnectedSocketOptions {
+            is_mobile,
+            apply_window_clamp_443: false,
+            apply_drop_sack_cbpf: false,
+            tiny_mss_443: false,
+            ..ConnectedSocketOptions::default()
+        },
+    )
+    .await?;
+
+    let has_auth = !proxy.username.is_empty() || !proxy.password.is_empty();
+    tokio::time::timeout(Duration::from_secs(6), async {
+        if has_auth {
+            stream.write_all(&[0x05, 0x02, 0x00, 0x02]).await?;
+        } else {
+            stream.write_all(&[0x05, 0x01, 0x00]).await?;
+        }
+        let mut greet = [0u8; 2];
+        stream.read_exact(&mut greet).await?;
+        if greet[0] != 0x05 {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "not SOCKS5"));
+        }
+        match greet[1] {
+            0x00 => {}
+            0x02 if has_auth => {
+                let u = proxy.username.as_bytes();
+                let p = proxy.password.as_bytes();
+                let mut auth = Vec::with_capacity(3 + u.len() + p.len());
+                auth.push(0x01);
+                auth.push(u.len().min(255) as u8);
+                auth.extend_from_slice(&u[..u.len().min(255)]);
+                auth.push(p.len().min(255) as u8);
+                auth.extend_from_slice(&p[..p.len().min(255)]);
+                stream.write_all(&auth).await?;
+                let mut ar = [0u8; 2];
+                stream.read_exact(&mut ar).await?;
+                if ar[1] != 0x00 {
+                    return Err(io::Error::new(io::ErrorKind::PermissionDenied, "SOCKS5 auth failed"));
+                }
+            }
+            _ => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "SOCKS5 auth method rejected")),
+        }
+
+        let mut req = Vec::with_capacity(22);
+        req.extend_from_slice(&[0x05, 0x01, 0x00]);
+        match dst.ip() {
+            IpAddr::V4(v4) => {
+                req.push(0x01);
+                req.extend_from_slice(&v4.octets());
+            }
+            IpAddr::V6(v6) => {
+                req.push(0x04);
+                req.extend_from_slice(&v6.octets());
+            }
+        }
+        req.extend_from_slice(&dst.port().to_be_bytes());
+        stream.write_all(&req).await?;
+
+        let mut rep = [0u8; 4];
+        stream.read_exact(&mut rep).await?;
+        if rep[0] != 0x05 || rep[1] != 0x00 {
+            return Err(io::Error::new(io::ErrorKind::ConnectionRefused, "SOCKS5 CONNECT failed"));
+        }
+        let skip = match rep[3] {
+            0x01 => 6,
+            0x04 => 18,
+            0x03 => {
+                let mut l = [0u8; 1];
+                stream.read_exact(&mut l).await?;
+                (l[0] as usize) + 2
+            }
+            _ => 6,
+        };
+        let mut tail = vec![0u8; skip];
+        stream.read_exact(&mut tail).await?;
+        Ok::<TcpStream, io::Error>(stream)
+    })
+    .await
+    .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "SOCKS5 handshake timeout"))?
+}
+
 struct ActiveFlowBridge {
+    src_addr: SocketAddr,
     dst_addr: SocketAddr,
     upstream_spawned: bool,
     up_tx: Option<mpsc::Sender<Vec<u8>>>,
@@ -1552,6 +1777,7 @@ fn handle_inbound_l3_packet(
                 flows.insert(
                     handle,
                     ActiveFlowBridge {
+                        src_addr: SocketAddr::new(syn.src_ip, syn.src_port),
                         dst_addr: SocketAddr::new(syn.dst_ip, syn.dst_port),
                         upstream_spawned: false,
                         up_tx: None,
@@ -1774,6 +2000,7 @@ fn service_active_tcp_flows(
             flow.up_tx = Some(up_tx);
             flow.down_rx = down_rx;
 
+            let src_addr = flow.src_addr;
             let dst_addr = flow.dst_addr;
             let ctx_clone = Arc::clone(ctx);
             let wakeup = Arc::clone(flow_wakeup);
@@ -1784,6 +2011,7 @@ fn service_active_tcp_flows(
 
             tokio::spawn(async move {
                 let _ = run_upstream_flow_task(
+                    src_addr,
                     dst_addr,
                     up_rx,
                     down_tx,
@@ -1932,6 +2160,7 @@ fn tls_expected_record_len(buf: &[u8]) -> Option<usize> {
 }
 
 async fn run_upstream_flow_task(
+    src_addr: SocketAddr,
     dst_addr: SocketAddr,
     mut up_rx: mpsc::Receiver<Vec<u8>>,
     down_tx: mpsc::Sender<Vec<u8>>,
@@ -1939,6 +2168,31 @@ async fn run_upstream_flow_task(
     wakeup: &Arc<Notify>,
     abort_on_eof: &Arc<AtomicBool>,
 ) -> io::Result<()> {
+    // Route 0: Per-app custom upstream proxy (HTTP CONNECT or SOCKS5 with auth)
+    if let Some(proxy_cfg) = current_custom_upstream_proxy()
+        && resolve_app_route(src_addr, dst_addr) == 1
+    {
+        let is_mobile = ctx.router_cfg.read().is_mobile;
+        let mut upstream = if proxy_cfg.mode == 0 {
+            connect_upstream_http_connect(&proxy_cfg, dst_addr, is_mobile).await?
+        } else {
+            connect_upstream_socks5_auth(&proxy_cfg, dst_addr, is_mobile).await?
+        };
+        return bridge_channels_and_tcp(
+            &mut up_rx,
+            down_tx,
+            &mut upstream,
+            &ctx.dpi_telemetry,
+            wakeup,
+            0,
+            TlsRecordFraming::new(),
+            None,
+            false,
+            abort_on_eof,
+        )
+        .await;
+    }
+
     let mirrly_port = ctx.router_cfg.read().mirrly_socks5_port;
 
     // Route A: Telegram DC IPs -> libmirrlyengine.so in-process SOCKS5 uplink (HTTP:80 / TLS Multi-Split)
