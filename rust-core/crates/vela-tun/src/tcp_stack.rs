@@ -327,6 +327,7 @@ fn encode_base64(input: &[u8]) -> String {
 async fn connect_upstream_http_connect(
     proxy: &CustomUpstreamProxy,
     dst: SocketAddr,
+    target_host: Option<&str>,
     is_mobile: bool,
 ) -> io::Result<TcpStream> {
     let proxy_ip: IpAddr = proxy
@@ -348,9 +349,13 @@ async fn connect_upstream_http_connect(
     )
     .await?;
 
-    let target = match dst.ip() {
-        IpAddr::V4(v4) => format!("{v4}:{}", dst.port()),
-        IpAddr::V6(v6) => format!("[{v6}]:{}", dst.port()),
+    let target = if let Some(host) = target_host {
+        format!("{host}:{}", dst.port())
+    } else {
+        match dst.ip() {
+            IpAddr::V4(v4) => format!("{v4}:{}", dst.port()),
+            IpAddr::V6(v6) => format!("[{v6}]:{}", dst.port()),
+        }
     };
     let mut req = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
     if !proxy.username.is_empty() || !proxy.password.is_empty() {
@@ -395,6 +400,7 @@ async fn connect_upstream_http_connect(
 async fn connect_upstream_socks5_auth(
     proxy: &CustomUpstreamProxy,
     dst: SocketAddr,
+    target_host: Option<&str>,
     is_mobile: bool,
 ) -> io::Result<TcpStream> {
     let proxy_ip: IpAddr = proxy
@@ -449,16 +455,24 @@ async fn connect_upstream_socks5_auth(
             _ => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "SOCKS5 auth method rejected")),
         }
 
-        let mut req = Vec::with_capacity(22);
+        let mut req = Vec::with_capacity(260);
         req.extend_from_slice(&[0x05, 0x01, 0x00]);
-        match dst.ip() {
-            IpAddr::V4(v4) => {
-                req.push(0x01);
-                req.extend_from_slice(&v4.octets());
-            }
-            IpAddr::V6(v6) => {
-                req.push(0x04);
-                req.extend_from_slice(&v6.octets());
+        if let Some(host) = target_host {
+            let hb = host.as_bytes();
+            let hlen = hb.len().min(255);
+            req.push(0x03);
+            req.push(hlen as u8);
+            req.extend_from_slice(&hb[..hlen]);
+        } else {
+            match dst.ip() {
+                IpAddr::V4(v4) => {
+                    req.push(0x01);
+                    req.extend_from_slice(&v4.octets());
+                }
+                IpAddr::V6(v6) => {
+                    req.push(0x04);
+                    req.extend_from_slice(&v6.octets());
+                }
             }
         }
         req.extend_from_slice(&dst.port().to_be_bytes());
@@ -2169,17 +2183,46 @@ async fn run_upstream_flow_task(
     wakeup: &Arc<Notify>,
     abort_on_eof: &Arc<AtomicBool>,
 ) -> io::Result<()> {
-    // Route 0: Per-app custom upstream proxy (HTTP CONNECT or SOCKS5 with auth)
+    // Route 0: Per-app custom upstream proxy (HTTP CONNECT or SOCKS5 with remote SNI DNS)
     if let Some(proxy_cfg) = current_custom_upstream_proxy()
         && resolve_app_route(src_addr, dst_addr) == 1
     {
         let is_mobile = ctx.router_cfg.read().is_mobile;
-        emit_log(0, &format!("bera-proxy: HIT {src_addr}->{dst_addr}"));
+        let first_chunk = tokio::time::timeout(Duration::from_millis(600), up_rx.recv())
+            .await
+            .ok()
+            .flatten();
+        let target_sni = first_chunk
+            .as_deref()
+            .and_then(vela_proto::extract_sni_hostname);
+        let label = target_sni.unwrap_or("-");
+        emit_log(0, &format!("bera-proxy: HIT {src_addr}->{dst_addr} sni={label}"));
         let mut upstream = if proxy_cfg.mode == 0 {
-            match connect_upstream_http_connect(&proxy_cfg, dst_addr, is_mobile).await { Ok(u) => { emit_log(0, &format!("bera-proxy: OK {dst_addr}")); u }, Err(e) => { emit_log(1, &format!("bera-proxy: ERR {dst_addr} {e}")); return Err(e); } }
+            match connect_upstream_http_connect(&proxy_cfg, dst_addr, target_sni, is_mobile).await {
+                Ok(u) => {
+                    emit_log(0, &format!("bera-proxy: OK {dst_addr} sni={label}"));
+                    u
+                }
+                Err(e) => {
+                    emit_log(1, &format!("bera-proxy: ERR {dst_addr} sni={label} {e}"));
+                    return Err(e);
+                }
+            }
         } else {
-            connect_upstream_socks5_auth(&proxy_cfg, dst_addr, is_mobile).await?
+            match connect_upstream_socks5_auth(&proxy_cfg, dst_addr, target_sni, is_mobile).await {
+                Ok(u) => {
+                    emit_log(0, &format!("bera-proxy: OK {dst_addr} sni={label}"));
+                    u
+                }
+                Err(e) => {
+                    emit_log(1, &format!("bera-proxy: ERR {dst_addr} sni={label} {e}"));
+                    return Err(e);
+                }
+            }
         };
+        if let Some(buf) = first_chunk {
+            upstream.write_all(&buf).await?;
+        }
         return bridge_channels_and_tcp(
             &mut up_rx,
             down_tx,
