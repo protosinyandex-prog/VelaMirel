@@ -1895,5 +1895,6 @@ private fun localizedAccentName(preset: VelaAccentPreset): String = stringResour
         VelaAccentPreset.ACID_LIME -> R.string.accent_acid_lime
         VelaAccentPreset.COBALT_ICE -> R.string.accent_cobalt_ice
         VelaAccentPreset.VIOLET_PULSE -> R.string.accent_violet_pulse
+        VelaAccentPreset.BERDNIK_MONO -> R.string.theme_berdnik
     }
 )
