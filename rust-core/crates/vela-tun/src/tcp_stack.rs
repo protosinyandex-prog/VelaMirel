@@ -277,6 +277,7 @@ static APP_ROUTE_RESOLVER: OnceLock<RwLock<Option<fn(u32, u16, u32, u16) -> i32>
 
 pub fn set_custom_upstream_proxy(cfg: Option<CustomUpstreamProxy>) {
     let lock = CUSTOM_UPSTREAM_PROXY.get_or_init(|| RwLock::new(None));
+    emit_log(0, &format!("bera-proxy: cfg={} port={}", cfg.is_some(), cfg.as_ref().map(|c| c.port).unwrap_or(0)));
     *lock.write() = cfg;
 }
 
@@ -2173,8 +2174,9 @@ async fn run_upstream_flow_task(
         && resolve_app_route(src_addr, dst_addr) == 1
     {
         let is_mobile = ctx.router_cfg.read().is_mobile;
+        emit_log(0, &format!("bera-proxy: HIT {src_addr}->{dst_addr}"));
         let mut upstream = if proxy_cfg.mode == 0 {
-            connect_upstream_http_connect(&proxy_cfg, dst_addr, is_mobile).await?
+            match connect_upstream_http_connect(&proxy_cfg, dst_addr, is_mobile).await { Ok(u) => { emit_log(0, &format!("bera-proxy: OK {dst_addr}")); u }, Err(e) => { emit_log(1, &format!("bera-proxy: ERR {dst_addr} {e}")); return Err(e); } }
         } else {
             connect_upstream_socks5_auth(&proxy_cfg, dst_addr, is_mobile).await?
         };
