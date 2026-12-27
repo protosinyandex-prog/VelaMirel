@@ -547,4 +547,5 @@
     <string name="custom_awg_err_i_packet">Ошибка в тегах I1..I5 (допустимы: &lt;b 0x...&gt;, &lt;r N&gt;, &lt;rc N&gt;, &lt;rd N&gt;, &lt;c&gt;, &lt;t&gt;).</string>
     <string name="custom_awg_err_keystore">Не удалось сохранить ключ в Android KeyStore.</string>
     <string name="custom_awg_err_generic">Не удалось прочитать файл .conf.</string>
+    <string name="theme_berdnik">BERDNIK</string>
 </resources>

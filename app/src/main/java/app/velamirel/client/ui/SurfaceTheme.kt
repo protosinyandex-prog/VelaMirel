@@ -59,6 +59,7 @@ enum class SurfaceTheme(
         secondaryArgb = 0xFF8FA8C8.toInt(),
         activeGreenArgb = 0xFF3DD68C.toInt(),
     ),
+    BERDNIK(key="berdnik",isLight=false,bgArgb=0xFF000000.toInt(),surfaceArgb=0xFF101012.toInt(),elevatedArgb=0xFF1A1A1D.toInt(),strokeArgb=0xFF3A3A3D.toInt(),textPrimaryArgb=0xFFFFFFFF.toInt(),textSecondaryArgb=0xFF9A9AA0.toInt(),primaryArgb=0xFFFFFFFF.toInt(),onPrimaryArgb=0xFF000000.toInt(),secondaryArgb=0xFFD4D4D8.toInt(),activeGreenArgb=0xFFFFFFFF.toInt()),
     DAYLIGHT(
         key = "daylight",
         isLight = true,
@@ -121,6 +122,7 @@ enum class VelaAccentPreset(
         glowArgb = 0xFF7CB4FF.toInt(),
         onAccentArgb = 0xFF06162E.toInt(),
     ),
+    BERDNIK_MONO(key="berdnik_mono",primaryArgb=0xFFFFFFFF.toInt(),glowArgb=0xFFA1A1AA.toInt(),onAccentArgb=0xFF000000.toInt()),
     VIOLET_PULSE(
         key = "violet_pulse",
         primaryArgb = 0xFFB388FF.toInt(),

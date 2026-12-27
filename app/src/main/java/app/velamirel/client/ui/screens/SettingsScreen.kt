@@ -1354,6 +1354,7 @@ private fun SectionSystemAppearance(
                 options = listOf(
                     SurfaceTheme.OCEAN.key to R.string.theme_ocean,
                     SurfaceTheme.AMOLED.key to R.string.theme_amoled,
+        SurfaceTheme.BERDNIK.key to R.string.theme_berdnik,
                     SurfaceTheme.OBSIDIAN.key to R.string.theme_obsidian,
                     SurfaceTheme.DAYLIGHT.key to R.string.theme_daylight,
                 ),
@@ -1879,6 +1880,7 @@ private fun localizedThemeName(theme: SurfaceTheme): String = stringResource(
     when (theme) {
         SurfaceTheme.OCEAN -> R.string.theme_ocean
         SurfaceTheme.AMOLED -> R.string.theme_amoled
+        SurfaceTheme.BERDNIK -> R.string.theme_berdnik
         SurfaceTheme.OBSIDIAN -> R.string.theme_obsidian
         SurfaceTheme.DAYLIGHT -> R.string.theme_daylight
     }

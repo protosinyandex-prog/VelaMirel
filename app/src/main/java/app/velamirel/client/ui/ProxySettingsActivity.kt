@@ -23,8 +23,8 @@ class ProxySettingsActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 64)
-            setBackgroundColor(Color.parseColor("#111318"))
+            setPadding(48, 128, 48, 64)
+            setBackgroundColor(Color.parseColor("#000000"))
         }
 
         fun label(text: String) = TextView(this).apply {
@@ -41,13 +41,13 @@ class ProxySettingsActivity : Activity() {
                 this.inputType = inputType
                 setTextColor(Color.WHITE)
                 setHintTextColor(Color.parseColor("#64748B"))
-                setBackgroundColor(Color.parseColor("#1E222D"))
+                setBackgroundColor(Color.parseColor("#141416"))
                 setPadding(28, 22, 28, 22)
             }
 
         root.addView(TextView(this).apply {
-            text = "Vela Proxy (Proxy6)"
-            setTextColor(Color.WHITE)
+            text = "BERA Proxy (Proxy6)"
+            setTextColor(Color.BLACK)
             textSize = 22f
             setPadding(0, 0, 0, 16)
         })
@@ -55,7 +55,7 @@ class ProxySettingsActivity : Activity() {
         val enabledSwitch = Switch(this).apply {
             text = "Направлять выбранные приложения через прокси"
             isChecked = current.enabled
-            setTextColor(Color.WHITE)
+            setTextColor(Color.BLACK)
             textSize = 15f
         }
         root.addView(enabledSwitch)
@@ -65,13 +65,13 @@ class ProxySettingsActivity : Activity() {
         val rbHttp = RadioButton(this).apply {
             id = 1
             text = "HTTP CONNECT"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.BLACK)
             isChecked = current.modeHttp
         }
         val rbSocks = RadioButton(this).apply {
             id = 2
             text = "SOCKS5"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.BLACK)
             isChecked = !current.modeHttp
         }
         modeGroup.addView(rbHttp)
@@ -109,8 +109,8 @@ class ProxySettingsActivity : Activity() {
 
         val saveBtn = Button(this).apply {
             text = "Сохранить и применить"
-            setBackgroundColor(Color.parseColor("#2563EB"))
-            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#FFFFFF"))
+            setTextColor(Color.BLACK)
             setPadding(0, 28, 0, 28)
         }
         val btnParams = LinearLayout.LayoutParams(
