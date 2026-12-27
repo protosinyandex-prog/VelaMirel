@@ -180,7 +180,7 @@
     <string name="help_warp_endpoint">Свой адрес IP:порт для туннеля WARP вместо автовыбора.</string>
     <string name="help_excluded_apps">Идентификаторы пакетов через запятую в обход VPN-туннеля.</string>
     <string name="help_animations">Отключает движение звёздного поля и орбиты кнопки для экономии заряда.</string>
-    <string name="help_backup_import">Поддерживает бэкапы JSON как Vela Mirel, так и прежнего ByeByeDPI+.</string>
+    <string name="help_backup_import">Поддерживает бэкапы JSON как BERA, так и прежнего ByeByeDPI+.</string>
 
     <string name="title_surface_theme">Тема фона</string>
     <string name="theme_ocean">Ночной океан</string>
@@ -214,7 +214,7 @@
     <string name="action_copy_link">Копировать ссылку</string>
     <string name="action_open_telegram">Открыть Telegram</string>
 
-    <string name="vpn_notification_channel">Туннель Vela Mirel</string>
+    <string name="vpn_notification_channel">Туннель BERA</string>
     <string name="vpn_notification_active">Активна защита DPI · WARP · Smart DNS</string>
 
     <string name="settings_operating_mode_title">Режим работы ядра</string>
@@ -330,13 +330,13 @@
     <string name="action_clear_logs">Очистить</string>
     <string name="log_export_ok">Лог сессии сохранён</string>
     <string name="log_cleared_ok">Журнал логов очищен</string>
-    <string name="tile_vela_label">Vela Mirel</string>
+    <string name="tile_vela_label">BERA</string>
     <string name="action_add_quick_tile">Добавить плитку в шторку</string>
-    <string name="tile_add_manual_hint">Откройте шторку быстрых настроек и добавьте плитку Vela Mirel вручную</string>
+    <string name="tile_add_manual_hint">Откройте шторку быстрых настроек и добавьте плитку BERA вручную</string>
     <string name="vpn_notification_stop">Отключить</string>
-    <string name="vpn_notification_title_mode">Vela Mirel · %1$s</string>
+    <string name="vpn_notification_title_mode">BERA · %1$s</string>
     <string name="vpn_notification_status_traffic">↓ %1$s · ↑ %2$s</string>
-    <string name="proxy_notification_title">Vela Mirel · Прокси активен</string>
+    <string name="proxy_notification_title">BERA · Прокси активен</string>
     <string name="proxy_notification_desc">Локальный прокси-обход работает в фоне</string>
     <string name="battery_unrestricted_short">Без ограничений</string>
     <string name="battery_restricted_short">Ограничено</string>
@@ -464,7 +464,7 @@
     <string name="onboarding_perm_battery_title">Без ограничений батареи</string>
     <string name="onboarding_perm_battery_desc">Не даёт режиму сна и энергосбережению рвать связь.</string>
     <string name="onboarding_perm_autostart_title">Автозапуск и фон (%1$s)</string>
-    <string name="onboarding_perm_autostart_desc">Защищает Vela Mirel от выгрузки прошивкой после блокировки экрана.</string>
+    <string name="onboarding_perm_autostart_desc">Защищает BERA от выгрузки прошивкой после блокировки экрана.</string>
     <string name="onboarding_perm_saved_note">Выданные разрешения запоминаются и больше не запрашиваются до сброса данных приложения.</string>
     <string name="onboarding_perm_grant_btn">Разрешить</string>
     <string name="onboarding_perm_setup_btn">Настроить</string>

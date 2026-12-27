@@ -134,15 +134,7 @@
                 <action android:name="app.velamirel.client.action.REVIVE_VPN" />
             </intent-filter>
         </receiver>
-            <activity
-            android:name=".ui.ProxySettingsActivity"
-            android:exported="true"
-            android:label="BERA Proxy">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            <activity android:name=".ui.ProxySettingsActivity" android:exported="false" android:label="BERA Proxy" />
     </application>
 
 </manifest>

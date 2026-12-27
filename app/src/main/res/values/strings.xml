@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Vela Mirel</string>
+    <string name="app_name" translatable="false">BERA</string>
     <string name="app_tagline">DPI · WARP · Smart DNS</string>
 
     <string name="nav_home">Home</string>
@@ -181,7 +181,7 @@
     <string name="help_warp_endpoint">Optional custom IP:port endpoint overriding automatic Cloudflare selection.</string>
     <string name="help_excluded_apps">Comma-separated package IDs bypassing the VPN tunnel directly.</string>
     <string name="help_animations">Pauses particle field and kinetic orb animations to save battery.</string>
-    <string name="help_backup_import">Supports both Vela Mirel JSON and legacy ByeByeDPI+ JSON backups.</string>
+    <string name="help_backup_import">Supports both BERA JSON and legacy ByeByeDPI+ JSON backups.</string>
 
     <string name="title_surface_theme">Surface theme</string>
     <string name="theme_ocean">Night Ocean</string>
@@ -215,7 +215,7 @@
     <string name="action_copy_link">Copy link</string>
     <string name="action_open_telegram">Open Telegram</string>
 
-    <string name="vpn_notification_channel">Vela Mirel Tunnel</string>
+    <string name="vpn_notification_channel">BERA Tunnel</string>
     <string name="vpn_notification_active">DPI · WARP · Smart DNS active</string>
 
     <string name="settings_operating_mode_title">Engine operating mode</string>
@@ -331,13 +331,13 @@
     <string name="action_clear_logs">Clear</string>
     <string name="log_export_ok">Session log saved</string>
     <string name="log_cleared_ok">Session logs cleared</string>
-    <string name="tile_vela_label">Vela Mirel</string>
+    <string name="tile_vela_label">BERA</string>
     <string name="action_add_quick_tile">Add Quick Settings tile</string>
-    <string name="tile_add_manual_hint">Pull down Quick Settings and tap Edit to add the Vela Mirel tile</string>
+    <string name="tile_add_manual_hint">Pull down Quick Settings and tap Edit to add the BERA tile</string>
     <string name="vpn_notification_stop">Disconnect</string>
-    <string name="vpn_notification_title_mode">Vela Mirel · %1$s</string>
+    <string name="vpn_notification_title_mode">BERA · %1$s</string>
     <string name="vpn_notification_status_traffic">↓ %1$s · ↑ %2$s</string>
-    <string name="proxy_notification_title">Vela Mirel · Proxy active</string>
+    <string name="proxy_notification_title">BERA · Proxy active</string>
     <string name="proxy_notification_desc">Local bypass proxy is running</string>
     <string name="battery_unrestricted_short">Unrestricted</string>
     <string name="battery_restricted_short">Restricted</string>
@@ -355,7 +355,7 @@
     <string name="title_app_cache_shortcuts">Quick cache cleanup for AI &amp; YouTube apps</string>
     <string name="help_app_cache_shortcuts">Android restricts background apps from clearing other apps\' cache automatically. Tap an app below to open its system page and clear cache in one tap.</string>
     <string name="empty_target_apps_installed">No supported AI or YouTube apps detected on this device</string>
-    <string name="about_section_title">About Vela Mirel</string>
+    <string name="about_section_title">About BERA</string>
     <string name="title_about_stack">Components &amp; stack</string>
     <string name="value_about_stack">Rust smoltcp · DPI · AWG · Smart-DNS · MASQUE · Mirrly</string>
     <string name="action_support_cloudtips">Say thanks</string>
@@ -465,7 +465,7 @@
     <string name="onboarding_perm_battery_title">Unrestricted battery</string>
     <string name="onboarding_perm_battery_desc">Prevents Doze and battery saver from stopping connections.</string>
     <string name="onboarding_perm_autostart_title">Autostart &amp; background (%1$s)</string>
-    <string name="onboarding_perm_autostart_desc">Stops firmware killers from closing Vela Mirel after locking the screen.</string>
+    <string name="onboarding_perm_autostart_desc">Stops firmware killers from closing BERA after locking the screen.</string>
     <string name="onboarding_perm_saved_note">Granted permissions are saved and will not be asked again until you clear app data.</string>
     <string name="onboarding_perm_grant_btn">Allow</string>
     <string name="onboarding_perm_setup_btn">Set up</string>

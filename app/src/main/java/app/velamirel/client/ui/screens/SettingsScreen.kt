@@ -1247,6 +1247,11 @@ private fun SectionDnsApps(
                 trailingChevron = true,
                 onClick = onOpenSiteFilter,
             )
+MirrlyHairlineDivider()
+val c=androidx.compose.ui.platform.LocalContext.current
+val on=app.velamirel.client.vpn.CustomProxyConfig.isEnabled(c)
+MirrlyActionRow(iconRes=R.drawable.ic_vela_settings,title="Внешний прокси (Proxy6)",valueText=if(on)"Включён"else"Выключен",accentValue=on,trailingChevron=true,onClick={c.startActivity(android.content.Intent(c,app.velamirel.client.ui.ProxySettingsActivity::class.java))})
+
         }
     }
 
