@@ -86,7 +86,7 @@ data class VelaTuningSettings(
     val appLanguage: String = VelaSettingsStore.DEFAULT_APP_LANGUAGE,
     val autoConnect: Boolean = false,
     val autostartOnBoot: Boolean = false,
-    val excludedPackages: Set<String> = VelaSettingsStore.DEFAULT_RU_EXCLUDED_PACKAGES + "com.google.android.projection.gearhead",
+    val excludedPackages: Set<String> = setOf("ru.aliexpress.buyer","com.google.android.projection.gearhead","ru.auto.ara","ru.ozon.app.android","com.vkontakte.android","com.avito.android","ru.gosuslugi.auto","ru.gosuslugi.goskey","ru.rostel","ru.yandex.disk","ru.yandex.yandexmaps","ru.tander.magnit","ru.megafon.mlk","ru.yandex.yandexnavi","ru.yandex.mail","ru.sberbankmobile","com.idamob.tinkoff.android","ru.yandex.music","ru.yandex.taxi"),
 )
 
 /**
@@ -483,7 +483,7 @@ object VelaSettingsStore {
             appLanguage = sanitizeEnumKey(prefs.getString(KEY_APP_LANGUAGE, null), APP_LANGUAGE_KEYS, DEFAULT_APP_LANGUAGE),
             autoConnect = prefs.getBoolean(KEY_AUTO_CONNECT, false),
             autostartOnBoot = prefs.getBoolean(KEY_AUTOSTART, false),
-            excludedPackages = prefs.getString(KEY_EXCLUDED_PACKAGES, null)?.let { sanitizePackageList(it.split(',', '\n', ' ')) } ?: (DEFAULT_RU_EXCLUDED_PACKAGES + "com.google.android.projection.gearhead"),
+            excludedPackages = prefs.getString(KEY_EXCLUDED_PACKAGES, null)?.let { sanitizePackageList(it.split(',', '\n', ' ')) } ?: setOf("ru.aliexpress.buyer","com.google.android.projection.gearhead","ru.auto.ara","ru.ozon.app.android","com.vkontakte.android","com.avito.android","ru.gosuslugi.auto","ru.gosuslugi.goskey","ru.rostel","ru.yandex.disk","ru.yandex.yandexmaps","ru.tander.magnit","ru.megafon.mlk","ru.yandex.yandexnavi","ru.yandex.mail","ru.sberbankmobile","com.idamob.tinkoff.android","ru.yandex.music","ru.yandex.taxi"),
         )
         _state.value = loaded
         return loaded
