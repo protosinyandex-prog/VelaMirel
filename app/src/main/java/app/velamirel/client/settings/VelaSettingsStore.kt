@@ -86,7 +86,7 @@ data class VelaTuningSettings(
     val appLanguage: String = VelaSettingsStore.DEFAULT_APP_LANGUAGE,
     val autoConnect: Boolean = false,
     val autostartOnBoot: Boolean = false,
-    val excludedPackages: Set<String> = emptySet(),
+    val excludedPackages: Set<String> = VelaSettingsStore.DEFAULT_RU_EXCLUDED_PACKAGES + "com.google.android.projection.gearhead",
 )
 
 /**
@@ -483,9 +483,7 @@ object VelaSettingsStore {
             appLanguage = sanitizeEnumKey(prefs.getString(KEY_APP_LANGUAGE, null), APP_LANGUAGE_KEYS, DEFAULT_APP_LANGUAGE),
             autoConnect = prefs.getBoolean(KEY_AUTO_CONNECT, false),
             autostartOnBoot = prefs.getBoolean(KEY_AUTOSTART, false),
-            excludedPackages = sanitizePackageList(
-                prefs.getString(KEY_EXCLUDED_PACKAGES, null).orEmpty().split(',', '\n', ' ')
-            ),
+            excludedPackages = prefs.getString(KEY_EXCLUDED_PACKAGES, null)?.let { sanitizePackageList(it.split(',', '\n', ' ')) } ?: (DEFAULT_RU_EXCLUDED_PACKAGES + "com.google.android.projection.gearhead"),
         )
         _state.value = loaded
         return loaded
