@@ -122,6 +122,9 @@ class ProxySettingsActivity : Activity() {
         ).apply { topMargin = 36 }
         root.addView(saveBtn, btnParams)
 
+        enabledSwitch.setTextColor(Color.WHITE)
+        rbHttp.setTextColor(Color.WHITE)
+        rbSocks.setTextColor(Color.WHITE)
         saveBtn.setOnClickListener {
             val port = portEt.text.toString().trim().toIntOrNull() ?: 8000
             val pkgs = pkgEt.text.toString()
