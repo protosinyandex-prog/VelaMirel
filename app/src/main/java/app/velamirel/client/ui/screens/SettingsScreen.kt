@@ -879,6 +879,10 @@ private fun SectionWarpTunnels(
                 onToggleInfo = onToggleInfo,
                 helpText = stringResource(R.string.help_split_domains),
             )
+            MirrlyHairlineDivider()
+            val beraCtx = androidx.compose.ui.platform.LocalContext.current
+            val beraOn = app.velamirel.client.vpn.CustomProxyConfig.isEnabled(beraCtx)
+            MirrlyActionRow(iconRes = R.drawable.ic_vela_settings, title = "Внешний прокси (Proxy6 / Xray)", valueText = if (beraOn) "Включён" else "Выключен", accentValue = beraOn, trailingChevron = true, onClick = { beraCtx.startActivity(android.content.Intent(beraCtx, app.velamirel.client.ui.ProxySettingsActivity::class.java)) })
         }
     }
 
