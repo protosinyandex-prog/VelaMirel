@@ -617,7 +617,6 @@ async fn connect_upstream_socks5_auth(
     .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "SOCKS5 handshake timeout"))?
 }
 
-    src_addr: SocketAddr,
 struct ActiveFlowBridge {
     key: crate::ParsedTcpSyn,
     upstream_lifetime: Option<oneshot::Sender<()>>,
@@ -679,7 +678,7 @@ impl ActiveFlowBridge {
                     serve_virtual_tcp_dns(up_rx, down_tx, &ctx, &wakeup, &dns_limit).await;
                 } else {
                     let _ = run_upstream_flow_task(
-                    src_addr,
+                    SocketAddr::new(key.src_ip, key.src_port),
                         dst_addr, key.src_port, up_rx, down_tx, &ctx, &wakeup, &abort_on_eof, delivery,
                     )
                     .await;
