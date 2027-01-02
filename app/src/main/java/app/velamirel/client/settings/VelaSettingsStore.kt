@@ -85,7 +85,6 @@ data class VelaTuningSettings(
     val tgSyncWithVpn: Boolean = true,
     val tgCfEnabled: Boolean = true,
     val tgAutostart: Boolean = true,
-    val tgAutostart: Boolean = false,
     /** Legacy backup only. Does not stop the proxy on idle. */
     val tgAutostop: Boolean = false,
     val tgPoolSize: Int = 4,
@@ -535,7 +534,6 @@ object VelaSettingsStore {
             autostartOnBoot = prefs.getBoolean(KEY_AUTOSTART, false),
             autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true),
             showWhatsNewOnUpdate = prefs.getBoolean(KEY_SHOW_WHATS_NEW_ON_UPDATE, true),
-            ),
             excludedPackages = prefs.getString(KEY_EXCLUDED_PACKAGES, null)?.let { sanitizePackageList(it.split(',', '\n', ' ')) } ?: setOf("ru.aliexpress.buyer","com.google.android.projection.gearhead","ru.auto.ara","ru.ozon.app.android","com.vkontakte.android","com.avito.android","ru.gosuslugi.auto","ru.gosuslugi.goskey","ru.rostel","ru.yandex.disk","ru.yandex.yandexmaps","ru.tander.magnit","ru.megafon.mlk","ru.yandex.yandexnavi","ru.yandex.mail","ru.sberbankmobile","com.idamob.tinkoff.android","ru.yandex.music","ru.yandex.taxi"),
         )
     }
