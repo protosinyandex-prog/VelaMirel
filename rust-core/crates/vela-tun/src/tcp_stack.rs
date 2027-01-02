@@ -3074,7 +3074,9 @@ async fn run_upstream_flow_task(
             TlsRecordFraming::new(),
             None,
             false,
+            None,
             abort_on_eof,
+            None,
         )
         .await;
     }
