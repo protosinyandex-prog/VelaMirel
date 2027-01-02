@@ -1408,48 +1408,6 @@ private fun SectionDnsApps(
                 onToggleInfo = onToggleInfo,
                 helpText = stringResource(R.string.help_game_dns),
             )
-            MirrlyHairlineDivider()
-            val filterSummary = when {
-                tuning.appListType == "whitelist" ->
-                    stringResource(R.string.app_filter_summary_only, tuning.excludedPackages.size)
-                tuning.appListType == "blacklist" && tuning.excludedPackages.isNotEmpty() ->
-                    stringResource(R.string.app_filter_summary_except, tuning.excludedPackages.size)
-                tuning.bypassRuApps -> stringResource(R.string.app_filter_summary_all_ru)
-                else -> stringResource(R.string.app_filter_summary_all)
-            }
-            MirrlyActionRow(
-                iconRes = R.drawable.ic_vela_settings,
-                title = stringResource(R.string.title_app_filter),
-                valueText = filterSummary,
-                accentValue = tuning.appListType != "disable" || tuning.bypassRuApps,
-                trailingChevron = true,
-                onClick = onOpenExcludedAppsPicker,
-            )
-            MirrlyHairlineDivider()
-            val warpSitesCount = tuning.customSplitDomains.split(',').count { it.isNotBlank() }
-            val bypassSitesCount = tuning.customBypassDomains.split(',').count { it.isNotBlank() }
-            val siteSummary = when {
-                warpSitesCount > 0 && bypassSitesCount > 0 ->
-                    stringResource(R.string.site_filter_summary_both, warpSitesCount, bypassSitesCount)
-                warpSitesCount > 0 ->
-                    stringResource(R.string.site_filter_summary_warp, warpSitesCount)
-                bypassSitesCount > 0 ->
-                    stringResource(R.string.site_filter_summary_bypass, bypassSitesCount)
-                else -> stringResource(R.string.site_filter_summary_off)
-            }
-            MirrlyActionRow(
-                iconRes = R.drawable.ic_vela_dns,
-                title = stringResource(R.string.title_site_filter),
-                valueText = siteSummary,
-                accentValue = warpSitesCount > 0 || bypassSitesCount > 0,
-                trailingChevron = true,
-                onClick = onOpenSiteFilter,
-            )
-MirrlyHairlineDivider()
-val c=androidx.compose.ui.platform.LocalContext.current
-val on=app.velamirel.client.vpn.CustomProxyConfig.isEnabled(c)
-MirrlyActionRow(iconRes=R.drawable.ic_vela_settings,title="Внешний прокси (Proxy6)",valueText=if(on)"Включён"else"Выключен",accentValue=on,trailingChevron=true,onClick={c.startActivity(android.content.Intent(c,app.velamirel.client.ui.ProxySettingsActivity::class.java))})
-
         }
     }
 
@@ -1619,7 +1577,6 @@ private fun SectionSystemAppearance(
                 options = listOf(
                     SurfaceTheme.OCEAN.key to R.string.theme_ocean,
                     SurfaceTheme.AMOLED.key to R.string.theme_amoled,
-        SurfaceTheme.BERDNIK.key to R.string.theme_berdnik,
                     SurfaceTheme.OBSIDIAN.key to R.string.theme_obsidian,
                     SurfaceTheme.DAYLIGHT.key to R.string.theme_daylight,
                 ),
@@ -2214,7 +2171,6 @@ private fun localizedThemeName(theme: SurfaceTheme): String = stringResource(
     when (theme) {
         SurfaceTheme.OCEAN -> R.string.theme_ocean
         SurfaceTheme.AMOLED -> R.string.theme_amoled
-        SurfaceTheme.BERDNIK -> R.string.theme_berdnik
         SurfaceTheme.OBSIDIAN -> R.string.theme_obsidian
         SurfaceTheme.DAYLIGHT -> R.string.theme_daylight
     }
@@ -2230,6 +2186,5 @@ private fun localizedAccentName(preset: VelaAccentPreset): String = stringResour
         VelaAccentPreset.ACID_LIME -> R.string.accent_acid_lime
         VelaAccentPreset.COBALT_ICE -> R.string.accent_cobalt_ice
         VelaAccentPreset.VIOLET_PULSE -> R.string.accent_violet_pulse
-        VelaAccentPreset.BERDNIK_MONO -> R.string.theme_berdnik
     }
 )
