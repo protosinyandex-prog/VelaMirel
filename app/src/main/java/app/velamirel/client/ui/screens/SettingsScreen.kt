@@ -1577,6 +1577,7 @@ private fun SectionSystemAppearance(
                 options = listOf(
                     SurfaceTheme.OCEAN.key to R.string.theme_ocean,
                     SurfaceTheme.AMOLED.key to R.string.theme_amoled,
+                    SurfaceTheme.BERDNIK.key to R.string.theme_berdnik,
                     SurfaceTheme.OBSIDIAN.key to R.string.theme_obsidian,
                     SurfaceTheme.DAYLIGHT.key to R.string.theme_daylight,
                 ),
@@ -2171,6 +2172,7 @@ private fun localizedThemeName(theme: SurfaceTheme): String = stringResource(
     when (theme) {
         SurfaceTheme.OCEAN -> R.string.theme_ocean
         SurfaceTheme.AMOLED -> R.string.theme_amoled
+        SurfaceTheme.BERDNIK -> R.string.theme_berdnik
         SurfaceTheme.OBSIDIAN -> R.string.theme_obsidian
         SurfaceTheme.DAYLIGHT -> R.string.theme_daylight
     }
@@ -2186,5 +2188,6 @@ private fun localizedAccentName(preset: VelaAccentPreset): String = stringResour
         VelaAccentPreset.ACID_LIME -> R.string.accent_acid_lime
         VelaAccentPreset.COBALT_ICE -> R.string.accent_cobalt_ice
         VelaAccentPreset.VIOLET_PULSE -> R.string.accent_violet_pulse
+        VelaAccentPreset.BERDNIK_MONO -> R.string.theme_berdnik
     }
 )
