@@ -46,7 +46,7 @@ jobs:
           p = "app/build.gradle.kts"
           s = open(p).read()
           start = s.index("val shippingAbis = listOf(")
-          end = s.index("val minAndroidApi", start)
+          end = s.index("\n)\n", start) + 2
           block = '''val shippingAbis = listOf(
               RustAbiTarget(
                   abi = "arm64-v8a",
