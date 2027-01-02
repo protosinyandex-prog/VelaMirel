@@ -1,50 +1,29 @@
 package app.velamirel.client.ui.mirrly
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -52,25 +31,24 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.velamirel.client.R
 import app.velamirel.client.ui.TvFocusHelper
+import app.velamirel.xraylab.SailScene
 import kotlin.math.exp
-import kotlin.math.sin
 
-enum class OrbVisualState {
-    IDLE,
-    PROBING,
-    CONNECTED,
-    WARNING,
-}
+enum class OrbVisualState { IDLE, PROBING, CONNECTED, WARNING }
 
-/**
- * 168dp outline-only central Prism-Sail hero button obeying `mirrly-icons`
- * (pre-allocated `Path`, lifecycle battery guard, multi-state physics, TV D-Pad contrast ring).
- */
+/** The sail and action share one click and one D-pad focus stop. */
 @Composable
 fun VelaPrismOrbButton(
+    sceneHeight: Dp,
     orbState: OrbVisualState,
+    isProxyMode: Boolean,
     animationsEnabled: Boolean,
     onClick: () -> Unit,
+    title: String,
+    detail: String,
+    stopping: Boolean,
+    actionLabel: String? = null,
+    waiting: Boolean = false,
     tiltRollDeg: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
@@ -111,120 +89,53 @@ fun VelaPrismOrbButton(
         }
     }
 
-    // Pre-allocate Path objects outside DrawScope (zero GC per frame)
-    val orbClipPath = remember { Path() }
-    val backWaveFillPath = remember { Path() }
-    val backWaveCrestPath = remember { Path() }
-    val frontWaveFillPath = remember { Path() }
-    val frontWaveCrestPath = remember { Path() }
-    val mainSailPath = remember { Path() }
-    val jibSailPath = remember { Path() }
-    val hullPath = remember { Path() }
-    val cabinPath = remember { Path() }
-    val hullLinePath = remember { Path() }
-    val beaconPath = remember { Path() }
-
-    val probingBlue = if (palette.isLight) {
-        lerp(palette.glow, Color(0xFF1D4ED8), 0.30f)
-    } else {
-        lerp(palette.glow, Color(0xFF4F9CFF), 0.35f)
-    }
-    val isStorm = orbState == OrbVisualState.PROBING || orbState == OrbVisualState.WARNING
-    val targetRingTint = when (orbState) {
-        OrbVisualState.CONNECTED -> palette.primary
-        OrbVisualState.PROBING -> probingBlue
-        OrbVisualState.WARNING -> palette.warning
-        OrbVisualState.IDLE -> palette.border
-    }
-    val targetSailTint = when (orbState) {
-        OrbVisualState.CONNECTED -> palette.primary
-        OrbVisualState.PROBING -> probingBlue
-        OrbVisualState.WARNING -> palette.warning
-        OrbVisualState.IDLE -> palette.textPrimary.copy(alpha = 0.88f)
-    }
-    val targetSecondaryTint = when (orbState) {
-        OrbVisualState.IDLE -> palette.textMuted
-        OrbVisualState.WARNING -> palette.warning.copy(alpha = 0.78f)
-        OrbVisualState.PROBING -> lerp(probingBlue, Color(0xFF93C5FD), 0.35f)
-        OrbVisualState.CONNECTED -> palette.glow
-    }
-    val targetLabelColor = when (orbState) {
-        OrbVisualState.CONNECTED -> palette.primary
-        OrbVisualState.PROBING -> probingBlue
-        OrbVisualState.WARNING -> palette.warning
-        OrbVisualState.IDLE -> palette.textPrimary
-    }
-    val targetHaloAlpha = when {
-        orbState == OrbVisualState.IDLE -> 0f
-        palette.isLight -> 0.08f
-        else -> 0.14f
-    }
-    val targetSweepAlpha = if (orbState == OrbVisualState.CONNECTED || orbState == OrbVisualState.PROBING) 0.88f else 0f
-    val targetSailFillAlpha = when (orbState) {
-        OrbVisualState.CONNECTED -> 0.22f
-        OrbVisualState.PROBING -> 0.14f
-        OrbVisualState.WARNING -> 0.12f
-        OrbVisualState.IDLE -> 0.05f
-    }
-    val targetWaveAmpDp = when {
-        isStorm -> 4.2f
-        orbState == OrbVisualState.CONNECTED -> 2.8f
-        else -> 1.9f
-    }
-    val targetWaveAlpha = if (orbState == OrbVisualState.IDLE) 0.58f else 0.90f
-    val targetOceanFillAlpha = when {
-        palette.isLight && orbState == OrbVisualState.IDLE -> 0.14f
-        palette.isLight -> 0.24f
-        orbState == OrbVisualState.IDLE -> 0.20f
-        isStorm -> 0.34f
-        else -> 0.32f
-    }
-
-    val colorSpec = tween<Color>(durationMillis = 650, easing = FastOutSlowInEasing)
-    val floatSpec = tween<Float>(durationMillis = 650, easing = FastOutSlowInEasing)
-    val animRingTint by animateColorAsState(targetRingTint, colorSpec, label = "orbRingTint")
-    val animSailTint by animateColorAsState(targetSailTint, colorSpec, label = "orbSailTint")
-    val animSecondaryTint by animateColorAsState(targetSecondaryTint, colorSpec, label = "orbSecondaryTint")
-    val animLabelColor by animateColorAsState(targetLabelColor, colorSpec, label = "orbLabelColor")
-    val animHaloAlpha by animateFloatAsState(targetHaloAlpha, floatSpec, label = "orbHaloAlpha")
-    val animSweepAlpha by animateFloatAsState(targetSweepAlpha, floatSpec, label = "orbSweepAlpha")
-    val animSailFillAlpha by animateFloatAsState(targetSailFillAlpha, floatSpec, label = "orbSailFillAlpha")
-    val animWaveAmpDp by animateFloatAsState(targetWaveAmpDp, floatSpec, label = "orbWaveAmpDp")
-    val animWaveAlpha by animateFloatAsState(targetWaveAlpha, floatSpec, label = "orbWaveAlpha")
-    val animOceanFillAlpha by animateFloatAsState(targetOceanFillAlpha, floatSpec, label = "orbOceanFillAlpha")
-
-    val focusStyle = TvFocusHelper.resolvePowerFocusStyle(
-        focused = isFocused,
-        buttonFillColor = palette.bg.toArgb(),
-        surfaceColor = palette.bg.toArgb(),
-        idleStrokeColor = targetRingTint.toArgb(),
+    val active = orbState != OrbVisualState.IDLE
+    val accent by animateColorAsState(
+        when (orbState) {
+            OrbVisualState.WARNING -> palette.warning
+            OrbVisualState.PROBING -> palette.glow
+            else -> palette.primary
+        }, tween(if (animationsEnabled) 390 else 0), label = "sailTint",
     )
-
-    val actionLabel = when (orbState) {
-        OrbVisualState.CONNECTED -> stringResource(R.string.action_disconnect)
-        OrbVisualState.PROBING -> stringResource(R.string.status_probing)
-        OrbVisualState.WARNING -> stringResource(R.string.action_disconnect)
-        OrbVisualState.IDLE -> stringResource(R.string.action_connect)
+    val label = when {
+        stopping -> R.string.home_xray_stopping
+        isProxyMode && active -> R.string.action_socks_stop
+        isProxyMode -> R.string.action_socks_start
+        active -> R.string.action_disconnect
+        else -> R.string.action_connect
     }
-
+    val shape = RoundedCornerShape(14.dp)
+    val fill = lerp(palette.sheetSurface, accent, if (stopping) .04f else .105f)
+    val focus = TvFocusHelper.resolvePowerFocusStyle(isFocused, fill.toArgb(), palette.bg.toArgb(), accent.toArgb())
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth()
+            .onFocusChanged { isFocused = it.isFocused }
+            .semantics { role = Role.Button }
+            .springPress(enabled = !stopping && !waiting) {
+                if (active) VelaHaptics.playDisconnect(context) else VelaHaptics.playConnectBurst(context)
+                onClick()
+            },
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(164.dp)
-                .clip(CircleShape)
-                .onFocusChanged { isFocused = it.isFocused }
-                .springPress {
-                    if (orbState == OrbVisualState.CONNECTED || orbState == OrbVisualState.WARNING) {
-                        VelaHaptics.playDisconnect(context)
-                    } else {
-                        VelaHaptics.playConnectBurst(context)
-                    }
-                    onClick()
-                },
+        SailScene(
+            Modifier.fillMaxWidth().height(sceneHeight), accent, palette.bg, palette.isLight,
+            connected = orbState == OrbVisualState.CONNECTED, probing = orbState == OrbVisualState.PROBING,
+            time = { if (animationsEnabled) (elapsedSec % 3600.0).toFloat() else 0f },
+            tilt = { if (animationsEnabled) smoothRollDeg else 0f },
+        )
+        Text(title, color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = (-.5).sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
+        if (detail.isNotEmpty()) Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).background(if (active) accent else palette.textMuted, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(detail, color = if (orbState == OrbVisualState.WARNING) accent else palette.textMuted,
+                fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
+        }
+        Surface(
+            shape = shape, color = fill,
+            border = if (isFocused) BorderStroke(focus.strokeWidthDp.dp, Color(focus.strokeColor))
+                else BorderStroke(1.dp, accent.copy(alpha = .29f)),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         ) {
             val logoScale by animateFloatAsState(if(orbState==OrbVisualState.CONNECTED) 1.0f else if(orbState==OrbVisualState.PROBING) 0.96f else 0.90f, tween(380, easing=FastOutSlowInEasing), label="ls")
             val logoAlpha by animateFloatAsState(if(orbState==OrbVisualState.CONNECTED) 1.0f else if(orbState==OrbVisualState.PROBING) 0.85f else 0.55f, tween(380, easing=FastOutSlowInEasing), label="la")
@@ -493,15 +404,11 @@ fun VelaPrismOrbButton(
                         style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
                     )
                 }
+            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center) {
+                Text(actionLabel ?: stringResource(label), color = if (stopping || waiting) palette.textMuted else accent,
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = actionLabel,
-            color = animLabelColor,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
     }
 }

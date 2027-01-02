@@ -9,11 +9,14 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -42,6 +45,7 @@ enum class StrategyProbeProfile {
     YOUTUBE,
     FULL,
     CUSTOM,
+    GITHUB,
 }
 
 enum class BatchTestStatus {
@@ -49,6 +53,7 @@ enum class BatchTestStatus {
     TESTING,
     OK_PQ,
     OK_TLS,
+    PARTIAL,
     FAILED,
 }
 
@@ -97,11 +102,34 @@ object RemoteStrategyCatalog {
         "instagram.com",
     )
 
+    val GITHUB_PROBE_DOMAINS: List<String> = listOf(
+        "github.com",
+        "github.githubassets.com",
+        "raw.githubusercontent.com",
+        "avatars.githubusercontent.com",
+        "api.github.com",
+    )
+
     fun domainsForProfile(profile: StrategyProbeProfile, customRaw: String): List<String> = when (profile) {
         StrategyProbeProfile.FAST -> emptyList()
         StrategyProbeProfile.YOUTUBE -> YOUTUBE_PROBE_DOMAINS
         StrategyProbeProfile.FULL -> FULL_PROBE_DOMAINS
+        StrategyProbeProfile.GITHUB -> GITHUB_PROBE_DOMAINS
         StrategyProbeProfile.CUSTOM -> parseCustomDomainsText(customRaw).ifEmpty { YOUTUBE_PROBE_DOMAINS }
+    }
+
+    internal fun usesCustomDomainFallback(profile: StrategyProbeProfile, raw: String): Boolean =
+        profile == StrategyProbeProfile.CUSTOM && parseCustomDomainsText(raw).isEmpty()
+
+    // Rust only attempts an HTTP body transfer in the fast probe or when www.youtube.com is requested.
+    internal fun checksTlsOnly(domains: List<String>): Boolean =
+        domains.isNotEmpty() && "www.youtube.com" !in domains
+
+    internal fun probeStatus(domains: List<String>, result: CustomStrategyProbeResult?): BatchTestStatus = when {
+        result?.ok != true -> BatchTestStatus.FAILED
+        checksTlsOnly(domains) && result.domainsPassed < maxOf(domains.size, result.domainsTotal) -> BatchTestStatus.PARTIAL
+        result.pqTlsOk -> BatchTestStatus.OK_PQ
+        else -> BatchTestStatus.OK_TLS
     }
 
     fun parseCustomDomainsText(raw: String): List<String> {
@@ -112,7 +140,7 @@ object RemoteStrategyCatalog {
             if (h.isEmpty()) continue
             if (h.startsWith("https://")) h = h.removePrefix("https://")
             if (h.startsWith("http://")) h = h.removePrefix("http://")
-            h = h.substringBefore('/').substringBefore(':').trimEnd('.')
+            h = h.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').trimEnd('.')
             if (h.length !in 3..253 || !h.contains('.') || h.contains("..")) continue
             if (!h.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) continue
             if (seen.add(h)) {
@@ -165,11 +193,18 @@ object RemoteStrategyCatalog {
         }.getOrNull()
     }
 
-    fun sourceLabelForUrl(url: String): String = when {
-        url == BYEBYEDPI_JSDELIVR_URL -> "jsDelivr"
-        url == BYEBYEDPI_RAW_GITHUB_URL -> "GitHub Raw"
-        else -> runCatching { URI(url).host?.takeIf { it.isNotBlank() } }.getOrNull() ?: "HTTPS"
+    fun sourceLabelForUrl(url: String): String = when (url) {
+        BYEBYEDPI_JSDELIVR_URL -> "jsDelivr"
+        BYEBYEDPI_RAW_GITHUB_URL -> "GitHub Raw"
+        else -> "HTTPS"
     }
+
+    internal fun matchesSource(selected: String, actual: String): Boolean =
+        if (selected.isBlank()) {
+            actual == BYEBYEDPI_JSDELIVR_URL || actual == BYEBYEDPI_RAW_GITHUB_URL
+        } else {
+            validateCustomUrl(selected) == actual
+        }
 
     /**
      * Parses either plain-text `.list`/`.txt` (1 strategy per line) or JSON
@@ -235,7 +270,9 @@ object RemoteStrategyCatalog {
         )
 
     private fun passRatioKey(item: BatchStrategyTestState): Int {
-        if (item.status != BatchTestStatus.OK_PQ && item.status != BatchTestStatus.OK_TLS) return -1
+        if (item.status != BatchTestStatus.OK_PQ && item.status != BatchTestStatus.OK_TLS &&
+            item.status != BatchTestStatus.PARTIAL
+        ) return -1
         val res = item.result ?: return -1
         if (res.domainsTotal <= 0) return 10_000
         return (res.domainsPassed * 10_000) / res.domainsTotal
@@ -244,9 +281,10 @@ object RemoteStrategyCatalog {
     private fun statusRank(item: BatchStrategyTestState): Int = when (item.status) {
         BatchTestStatus.OK_PQ -> if (!item.entry.validation.hasOob) 0 else 1
         BatchTestStatus.OK_TLS -> if (!item.entry.validation.hasOob) 2 else 3
-        BatchTestStatus.TESTING -> 4
-        BatchTestStatus.PENDING -> 5
-        BatchTestStatus.FAILED -> 6
+        BatchTestStatus.PARTIAL -> 4
+        BatchTestStatus.TESTING -> 5
+        BatchTestStatus.PENDING -> 6
+        BatchTestStatus.FAILED -> 7
     }
 
     private fun parseJsonCandidates(trimmed: String): List<Pair<String?, String>> {
@@ -363,24 +401,30 @@ object RemoteStrategyCatalog {
         }
     }
 
-    fun loadCached(context: Context): RemoteCatalogSnapshot? = runCatching {
-        val file = File(context.filesDir, CACHE_FILE_NAME)
-        if (!file.exists()) return null
-        val text = file.readText(StandardCharsets.UTF_8)
+    internal fun decodeCache(text: String, legacyUrl: String?): SavedCatalog? {
         val obj = JsonParser.parseString(text).asJsonObject
-        val sourceUrl = obj.get("sourceUrl")?.asString.orEmpty()
-        val sourceLabel = obj.get("sourceLabel")?.asString?.takeIf { it.isNotBlank() }
-            ?: sourceLabelForUrl(sourceUrl)
-        val fetchedAtMs = obj.get("fetchedAtMs")?.asLong ?: 0L
+        val sourceUrl = validateCustomUrl(obj.get("sourceUrl")?.asString ?: return null)
+            ?.takeIf { it.isNotBlank() } ?: return null
+        // Only old files had a separate preference. Keep a mismatched draft visible as such.
+        val selected = if (obj.has("selectedUrl")) {
+            val url = obj.get("selectedUrl").asString
+            if (!matchesSource(url, sourceUrl)) return null
+            url
+        } else {
+            if (!obj.has("sourceLabel")) return null
+            legacyUrl ?: sourceUrl
+        }
+        val fetchedAtMs = obj.get("fetchedAtMs")?.asLong?.takeIf { it > 0 } ?: return null
         val arr = obj.getAsJsonArray("entries") ?: return null
+        if (arr.size() !in 1..MAX_CATALOG_STRATEGIES) return null
         val entries = ArrayList<RemoteStrategyEntry>(arr.size())
         val seenArgs = LinkedHashSet<String>()
         for (el in arr) {
-            if (!el.isJsonObject) continue
+            if (!el.isJsonObject) return null
             val item = el.asJsonObject
-            val rawArgs = item.get("args")?.asString ?: continue
+            val rawArgs = item.get("args")?.asString ?: return null
             val validation = DpiStrategyCatalog.validateByeDpiStrategy(rawArgs)
-            if (!validation.ok || !seenArgs.add(validation.normalizedArgs)) continue
+            if (!validation.ok || !seenArgs.add(validation.normalizedArgs)) return null
             val index = entries.size + 1
             val name = item.get("name")?.asString
                 ?.let { DpiStrategyCatalog.sanitizeName(it) }
@@ -395,37 +439,28 @@ object RemoteStrategyCatalog {
                     validation = validation,
                 )
             )
-            if (entries.size >= MAX_CATALOG_STRATEGIES) break
         }
-        if (entries.isEmpty()) return null
-        RemoteCatalogSnapshot(
-            sourceUrl = sourceUrl,
-            sourceLabel = sourceLabel,
-            fetchedAtMs = fetchedAtMs,
-            entries = entries,
+        return SavedCatalog(
+            selected,
+            RemoteCatalogSnapshot(sourceUrl, sourceLabelForUrl(sourceUrl), fetchedAtMs, entries),
         )
-    }.getOrNull()
+    }
 
-    fun saveCached(context: Context, snapshot: RemoteCatalogSnapshot) {
-        runCatching {
-            val root = JsonObject().apply {
-                addProperty("sourceUrl", snapshot.sourceUrl)
-                addProperty("sourceLabel", snapshot.sourceLabel)
-                addProperty("fetchedAtMs", snapshot.fetchedAtMs)
-                val arr = JsonArray()
-                for (entry in snapshot.entries) {
-                    arr.add(
-                        JsonObject().apply {
-                            addProperty("name", entry.name)
-                            addProperty("args", entry.args)
-                        }
-                    )
-                }
-                add("entries", arr)
+    internal fun encodeCache(selectedUrl: String, snapshot: RemoteCatalogSnapshot): String {
+        val root = JsonObject().apply {
+            addProperty("selectedUrl", selectedUrl)
+            addProperty("sourceUrl", snapshot.sourceUrl)
+            addProperty("fetchedAtMs", snapshot.fetchedAtMs)
+            val arr = JsonArray()
+            for (entry in snapshot.entries) {
+                arr.add(JsonObject().apply {
+                    addProperty("name", entry.name)
+                    addProperty("args", entry.args)
+                })
             }
-            val file = File(context.filesDir, CACHE_FILE_NAME)
-            file.writeText(gson.toJson(root), StandardCharsets.UTF_8)
+            add("entries", arr)
         }
+        return gson.toJson(root)
     }
 
     fun loadSavedSourceUrl(context: Context): String = runCatching {
@@ -433,15 +468,6 @@ object RemoteStrategyCatalog {
             .getString(PREF_KEY_SOURCE_URL, "")
             .orEmpty()
     }.getOrDefault("")
-
-    fun saveSourceUrl(context: Context, url: String) {
-        runCatching {
-            context.getSharedPreferences(VelaSettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(PREF_KEY_SOURCE_URL, url.trim())
-                .apply()
-        }
-    }
 
     fun loadCustomProbeDomains(context: Context): String = runCatching {
         context.getSharedPreferences(VelaSettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
@@ -455,6 +481,84 @@ object RemoteStrategyCatalog {
                 .edit()
                 .putString(PREF_KEY_CUSTOM_PROBE_DOMAINS, raw.trim())
                 .apply()
+        }
+    }
+}
+
+internal data class SavedCatalog(
+    val selectedUrl: String,
+    val snapshot: RemoteCatalogSnapshot? = null,
+    val recovered: Boolean = false,
+) {
+    fun matches(url: String): Boolean =
+        snapshot != null && RemoteStrategyCatalog.matchesSource(url, snapshot.sourceUrl)
+}
+
+internal class CatalogSaveException(cause: Exception) : IOException(cause)
+
+/** One file commits both the requested source and the actual mirror. All disk access runs on IO. */
+internal class CatalogStore(
+    directory: File,
+    private val replace: (File, File) -> Unit = { from, to -> android.system.Os.rename(from.path, to.path) },
+) {
+    private val primary = File(directory, RemoteStrategyCatalog.CACHE_FILE_NAME)
+    private val backup = File(directory, primary.name + ".previous")
+
+    private companion object {
+        val diskLock = Any()
+        const val MAX_CACHE_BYTES = RemoteStrategyCatalog.MAX_REMOTE_BYTES * 8L
+    }
+
+    fun load(legacyUrl: String): SavedCatalog = synchronized(diskLock) {
+        read(primary, legacyUrl)
+            ?: read(backup, legacyUrl)?.copy(recovered = true)
+            ?: SavedCatalog(legacyUrl)
+    }
+
+    private fun read(file: File, legacyUrl: String?): SavedCatalog? = runCatching {
+        if (file.length() !in 1L..MAX_CACHE_BYTES) return null
+        RemoteStrategyCatalog.decodeCache(file.readText(), legacyUrl)
+    }.getOrNull()
+
+    suspend fun refresh(
+        url: String,
+        fetch: suspend (String) -> Result<RemoteCatalogSnapshot> = { RemoteStrategyCatalog.fetchFromUrlOrMirrors(it) },
+    ): Result<SavedCatalog> = withContext(Dispatchers.IO) {
+        val selected = url.trim()
+        val result = fetch(selected)
+        val context = currentCoroutineContext()
+        result.mapCatching { snapshot ->
+            synchronized(diskLock) {
+                context.ensureActive()
+                try {
+                    val text = RemoteStrategyCatalog.encodeCache(selected, snapshot)
+                    val checked = requireNotNull(RemoteStrategyCatalog.decodeCache(text, selected))
+                    // Never rotate a broken primary over a valid backup. For a legacy backup use
+                    // its own source, since the separate preference may describe a failed update.
+                    read(primary, null)?.let { old ->
+                        val previous = requireNotNull(old.snapshot)
+                        writeAtomic(backup, RemoteStrategyCatalog.encodeCache(old.selectedUrl, previous))
+                    }
+                    writeAtomic(primary, text)
+                    checked
+                } catch (e: Exception) {
+                    throw CatalogSaveException(e)
+                }
+            }
+        }
+    }
+
+    private fun writeAtomic(target: File, text: String) {
+        val temp = File(target.parentFile, target.name + ".tmp")
+        try {
+            temp.outputStream().use { out ->
+                out.write(text.toByteArray(StandardCharsets.UTF_8))
+                out.fd.sync()
+            }
+            check(temp.length() in 1L..MAX_CACHE_BYTES)
+            replace(temp, target)
+        } finally {
+            temp.delete()
         }
     }
 }
